@@ -221,9 +221,22 @@
         - ansible_facts['os_family'] == "RedHat"
         - groups['cluster'] | length > 1
 
+    # If any host sets 'blis_threads' (see "Heterogeneous clusters" in the
+    # README), launch one MPMD segment per host so each host's ranks get their
+    # own BLIS_NUM_THREADS. Hydra assigns ranks in cluster-hosts order, so
+    # segment N lands on host N. Otherwise, run the plain default command.
     - name: Run the benchmark.
       ansible.builtin.command: >-
-        "{{ hpl_root }}/mpich/bin/mpirun" -f cluster-hosts ./xhpl
+        "{{ hpl_root }}/mpich/bin/mpirun" -f cluster-hosts {{ mpi_launch_args }}
+      vars:
+        mpi_launch_args: >-
+          {%- if groups['cluster'] | map('extract', hostvars, 'blis_threads') | select('defined') | list | length > 0 -%}
+          {%- for host in groups['cluster'] -%}
+          -n {{ hostvars[host].mpi_slots | default(hostvars[host].ansible_processor_vcpus) }} -env BLIS_NUM_THREADS {{ hostvars[host].blis_threads | default(1) }} ./xhpl{{ ' : ' if not loop.last else '' }}
+          {%- endfor -%}
+          {%- else -%}
+          ./xhpl
+          {%- endif -%}
       args:
         chdir: "{{ hpl_root }}/tmp/hpl-2.3/bin/top500"
       register: mpirun_output

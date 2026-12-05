@@ -13,7 +13,8 @@
   environment:
     CC: "{{ blis_cc | default('clang') }}"
   loop:
-    - ./configure --prefix="{{ hpl_root }}/blis" {{ blis_configure_options | default('auto', true) }}
+    # 'blis_threading' (e.g. 'pthreads') is opt-in, per host; see "Heterogeneous clusters" in the README.
+    - ./configure --prefix="{{ hpl_root }}/blis" {{ ('-t ' ~ blis_threading) if (blis_threading | default('')) else '' }} {{ blis_configure_options | default('auto', true) }}
     - make -j{{ ansible_facts['processor_vcpus'] }}
     - make install
   become: true

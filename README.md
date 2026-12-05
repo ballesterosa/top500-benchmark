@@ -134,6 +134,40 @@ ansible-playbook main.yml --tags "setup,benchmark"
 
 I realized all this after discussing some poor benchmark results where BLIS, when configured with `auto`, would pick `armsve` for the newer Armv9 architecture on the Cix P1 SoC, where that chip doesn't implement [the 256+ bit support the `armsve` configuration expects](https://github.com/flame/blis/issues/641). So using the 'older' `cortexa57` configuration was much more performant. Switching between the two requires recompiling BLIS and HPL.
 
+### Heterogeneous clusters
+
+HPL gives every MPI rank an equal share of the work, and the ranks run in lockstep, so in a cluster of mixed node speeds (for example Pi 5s with Pi 4s) the fast nodes spend most of the run waiting for the slow ones.
+
+As an opt-in, you can balance this by giving slower nodes fewer ranks, each using several BLIS threads, so every rank runs at about the same speed. Three per-host inventory variables control it (all unset by default, which keeps the normal one-rank-per-core behavior):
+
+| Variable | Effect |
+|---|---|
+| `mpi_slots` | Number of MPI ranks on the host (default: its vCPU count). |
+| `blis_threads` | `BLIS_NUM_THREADS` for that host's ranks (default: 1). Setting it on any host switches `mpirun` to a per-host launch. |
+| `blis_threading` | BLIS threading model to compile in, e.g. `pthreads` (default: none). Needed wherever `blis_threads` is above 1. |
+
+For example, with three Pi 5s (~3x the speed of a Pi 4) and three Pi 4s, run four single-threaded ranks on each Pi 5 and one four-threaded rank on each Pi 4. That's 3 × 4 + 3 × 1 = 15 ranks, so P × Q = 3 × 5:
+
+```
+[cluster]
+pi5-a.local
+pi5-b.local
+pi5-c.local
+pi4-a.local mpi_slots=1 blis_threads=4 blis_threading=pthreads
+pi4-b.local mpi_slots=1 blis_threads=4 blis_threading=pthreads
+pi4-c.local mpi_slots=1 blis_threads=4 blis_threading=pthreads
+
+[cluster:vars]
+hpl_ps=3
+hpl_qs=5
+```
+
+Notes:
+
+- `hpl_ps` × `hpl_qs` must equal the sum of all hosts' `mpi_slots`.
+- Turning on `blis_threading` for a host requires recompiling BLIS and HPL there (see [Tweaking BLIS configurations](#tweaking-blis-configurations)), also deleting `/opt/top500/tmp/blis-build` so BLIS is rebuilt from a clean tree.
+- The problem size N is still sized as if every node held an equal share of the matrix. A host with more ranks holds proportionally more of it (`mpi_slots` / total ranks), so make sure that fits in its RAM.
+
 ## Results
 
 Here are a few of the results I've acquired in my testing (sorted by efficiency, highest to lowest):
