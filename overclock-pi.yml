@@ -1,34 +1,48 @@
 ---
+# Overclock the Raspberry Pis in a cluster. Defaults suit a Pi 4 / CM4.
+#
+# Override per run (with --limit) or per host/group in the inventory:
+#   pi_arm_freq             CPU clock in MHz (Pi 4 default 1500-1800, Pi 5 default 2400).
+#   pi_over_voltage         Pi 4 style voltage step (0-8). Ignored if pi_over_voltage_delta is set.
+#   pi_over_voltage_delta   Pi 5 style voltage offset in microvolts (e.g. 50000). Use this on Pi 5 / CM5.
+#
+# Example for Pi 5s:
+#   ansible-playbook overclock-pi.yml --limit 'pi5*' -e pi_arm_freq=2800 -e pi_over_voltage_delta=50000
 - name: Set up overclock on Raspberry Pis.
   hosts: cluster
   become: true
 
   vars_files: ['config.yml']
-  vars:
-    pi_over_voltage: '6'
-    pi_arm_freq: '2000'
 
   handlers:
     - name: reboot pi
       ansible.builtin.reboot:
 
   tasks:
-    - name: Configure options in /boot/config.txt.
+    # Bookworm and later moved the file; /boot/config.txt is only a pointer there.
+    - name: Check for /boot/firmware/config.txt.
+      ansible.builtin.stat:
+        path: /boot/firmware/config.txt
+      register: firmware_config
+
+    - name: Configure options in config.txt.
       community.general.ini_file:
-        path: /boot/config.txt
+        path: "{{ '/boot/firmware/config.txt' if firmware_config.stat.exists else '/boot/config.txt' }}"
         section: '{{ item.section }}'
         option: "{{ item.option }}"
         value: "{{ item.value }}"
         no_extra_spaces: true
         state: present
-      with_items:
-        - section: all
-          option: gpu_mem
-          value: '16'
-        - section: ''
-          option: over_voltage
-          value: "{{ pi_over_voltage }}"
-        - section: ''
-          option: arm_freq
-          value: "{{ pi_arm_freq }}"
+      loop: >-
+        {{
+          [
+            {'section': 'all', 'option': 'gpu_mem', 'value': '16'},
+            {'section': '', 'option': 'arm_freq', 'value': pi_arm_freq | default('2000') | string},
+          ]
+          + (
+            [{'section': '', 'option': 'over_voltage_delta', 'value': pi_over_voltage_delta | string}]
+            if pi_over_voltage_delta is defined else
+            [{'section': '', 'option': 'over_voltage', 'value': pi_over_voltage | default('6') | string}]
+          )
+        }}
       notify: reboot pi

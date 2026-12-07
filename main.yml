@@ -232,7 +232,7 @@
         mpi_launch_args: >-
           {%- if groups['cluster'] | map('extract', hostvars, 'blis_threads') | select('defined') | list | length > 0 -%}
           {%- for host in groups['cluster'] -%}
-          -n {{ hostvars[host].mpi_slots | default(hostvars[host].ansible_processor_vcpus) }} -env BLIS_NUM_THREADS {{ hostvars[host].blis_threads | default(1) }} ./xhpl{{ ' : ' if not loop.last else '' }}
+          -n {{ hostvars[host].mpi_slots | default(hostvars[host].ansible_facts.processor_vcpus) }} -env BLIS_NUM_THREADS {{ hostvars[host].blis_threads | default(1) }} ./xhpl{{ ' : ' if not loop.last else '' }}
           {%- endfor -%}
           {%- else -%}
           ./xhpl

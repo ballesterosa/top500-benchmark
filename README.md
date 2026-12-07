@@ -41,7 +41,7 @@ For macOS, this project assumes you already have [Homebrew](https://brew.sh) ins
 Make sure you have Ansible installed (`pip3 install ansible`), then copy the following files:
 
   - `cp example.hosts.ini hosts.ini`: This is an inventory of all the hosts in your cluster (or just a single computer).
-  - `cp example.config.yml config.yml`: This has some configuration options you may need to override, especially the `ssh_*` and `ram_in_gb` options (depending on your cluster layout)
+  - `cp example.config.yml config.yml`: This has some configuration options you may need to override, especially the `ssh_*` options. The problem size is calculated from each node's RAM; override `hpl_matrix_gb` to set it by hand, or set a per-host `hpl_ram_fraction` (default 0.75) for a node that needs RAM for other work. Set `hpl_ps` / `hpl_qs` under `[cluster:vars]` in your inventory for multi-node runs
 
 Each host should be reachable via SSH using the username set in `ansible_user`. Other Ansible options can be set under `[cluster:vars]` to connect in more exotic clustering scenarios (e.g. via bastion/jump-host).
 
@@ -166,7 +166,7 @@ Notes:
 
 - `hpl_ps` × `hpl_qs` must equal the sum of all hosts' `mpi_slots`.
 - Turning on `blis_threading` for a host requires recompiling BLIS and HPL there (see [Tweaking BLIS configurations](#tweaking-blis-configurations)), also deleting `/opt/top500/tmp/blis-build` so BLIS is rebuilt from a clean tree.
-- The problem size N is still sized as if every node held an equal share of the matrix. A host with more ranks holds proportionally more of it (`mpi_slots` / total ranks), so make sure that fits in its RAM.
+- The problem size N accounts for uneven ranks: each host holds `mpi_slots` / total ranks of the matrix, and N is sized so that no host uses more than `hpl_ram_fraction` (default 0.75) of its RAM. Lower `hpl_ram_fraction` on a host that runs other services, or to pin a smaller N.
 
 ## Results
 

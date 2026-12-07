@@ -30,11 +30,25 @@ ssh_user: pi
 ssh_group: "{{ ssh_user }}"
 ssh_user_home: /home/pi
 
-# Specify manually if needed for mixed-RAM-capacity clusters.
-ram_in_gb: "{{ ( ansible_facts['memtotal_mb'] / 1024 * 0.75 ) | int | abs }}"
-
-# Count the nodes for accurate HPL.dat calculations.
-nodecount: "{{ ansible_play_hosts | length | int }}"
+# Total matrix size (GB) across the whole cluster. Specify manually if needed.
+# Each host holds (its MPI ranks / total ranks) of the matrix, and may use up
+# to 75% of its RAM for it (override per host with 'hpl_ram_fraction', e.g. for
+# a head node that needs extra room), so each host caps the total at
+#   RAM * fraction * total_ranks / its_ranks
+# and the smallest cap wins. A host's ranks are its 'mpi_slots' (default: its
+# vCPU count). With equal ranks per host this equals 75% of the smallest
+# node's RAM times the node count; with uneven ranks (see "Heterogeneous
+# clusters" in the README) it lets N grow to fill the less-loaded nodes.
+hpl_matrix_gb: >-
+  {%- set ns = namespace(ranks=0, cap=none) -%}
+  {%- for h in ansible_play_hosts -%}
+  {%- set ns.ranks = ns.ranks + (hostvars[h].mpi_slots | default(hostvars[h].ansible_facts.processor_vcpus)) | int -%}
+  {%- endfor -%}
+  {%- for h in ansible_play_hosts -%}
+  {%- set cap = hostvars[h].ansible_facts.memtotal_mb / 1024 * (hostvars[h].hpl_ram_fraction | default(0.75) | float) * ns.ranks / (hostvars[h].mpi_slots | default(hostvars[h].ansible_facts.processor_vcpus) | int) -%}
+  {%- if ns.cap is none or cap < ns.cap -%}{%- set ns.cap = cap -%}{%- endif -%}
+  {%- endfor -%}
+  {{ ns.cap | round(2) }}
 
 # Number of CPU cores for compilation.
 compile_nproc: "{{ ansible_facts['processor_nproc'] }}"
@@ -43,10 +57,11 @@ compile_nproc: "{{ ansible_facts['processor_nproc'] }}"
 # See: https://www.advancedclustering.com/act_kb/tune-hpl-dat-file/
 # See also: https://hpl-calculator.sourceforge.net/HPL-HowTo.pdf
 hpl_dat_opts:
-  # sqrt((Memory in GB * 1024 * 1024 * 1024 * Node count) / 8) * 0.9
-  Ns: "{{ (((((ram_in_gb | int) * 1024 * 1024 * 1024 * (nodecount | int)) / 8) | root) * 0.90) | int }}"
+  # sqrt((Total matrix GB * 1024 * 1024 * 1024) / 8) * 0.9
+  Ns: "{{ ((((hpl_matrix_gb | float) * 1024 * 1024 * 1024 / 8) | root) * 0.90) | int }}"
   NBs: 256
   # (P * Q) should be roughly equivalent to total core count, with Qs higher.
   # If running on a single system, Ps should be 1 and Qs should be core count.
-  Ps: 1
-  Qs: 4
+  # Set per inventory via 'hpl_ps' / 'hpl_qs' under [cluster:vars].
+  Ps: "{{ hpl_ps | default(1) }}"
+  Qs: "{{ hpl_qs | default(ansible_facts['processor_nproc']) }}"
