@@ -47,8 +47,8 @@ Each host should be reachable via SSH using the username set in `ansible_user`. 
 
 Tweak other settings inside `config.yml` as desired (the most important being `hpl_root`—this is where the compiled MPI, ATLAS/OpenBLAS/Blis, and HPL benchmarking code will live).
 
-> **Note**: The names of the nodes inside `hosts.ini` must match the hostname of their corresponding node; otherwise, the benchmark will hang when you try to run it in a cluster. 
-> 
+> **Note**: The names of the nodes inside `hosts.ini` must match the hostname of their corresponding node; otherwise, the benchmark will hang when you try to run it in a cluster.
+>
 > For example, if you have `node-01.local` in your `hosts.ini` your host's hostname should be `node-01` and not something else like `raspberry-pi`.
 >
 > If you're testing with `.local` domains on Ubuntu, and local mDNS resolution isn't working, consider installing the `avahi-daemon` package:
@@ -89,7 +89,7 @@ ansible-playbook main.yml --tags "setup,benchmark"
 ```
 
 > For testing, you can start an Ubuntu docker container:
-> 
+>
 > ```
 > docker run --name top500 -it -v $PWD:/code geerlingguy/docker-ubuntu2404-ansible:latest bash
 > ```

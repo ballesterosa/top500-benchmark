@@ -1,0 +1,7 @@
+# Overrides for a single-node macOS run (pass with -e @local-mac.yml).
+# config.yml is tuned for the Linux Pi cluster; these fix the Mac differences.
+ssh_user_home: /Users/username
+ssh_group: staff
+hpl_root_group: staff
+# ansible_facts has no 'processor_nproc' on Darwin.
+compile_nproc: 8
