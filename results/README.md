@@ -49,6 +49,3 @@ figure, not a wall measurement under load.
 - **Wattage:** Gflops/W is filled in only where a power reading exists. The Ryzen figure is a clean
   desktop-only wall measurement. The Pi cluster figure is an upper bound (see [1]).
   The GPU figure is board power only, so it isn't comparable with wall-power numbers.
-- **Archived Pi results:** earlier Pi runs with known problems (k3s running, thermal throttling, an unstable overclock,
-  undersized problem size) are kept in [archive/](archive/) for reference. They are not comparable
-  with the results above.
